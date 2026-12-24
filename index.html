@@ -370,11 +370,9 @@
                     WhatsApp
                   </a>
                 ` : ''}
-                ${usuarioLogado ? `
-                  <button onclick="abrirModalEditar('${item.id}')" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-medium">
-                    Editar / Anotar
-                  </button>
-                ` : ''}
+                <button onclick="abrirModalEditar('${item.id}')" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-medium">
+                  Editar / Anotar
+                </button>
               </div>
             </div>
             ${item.anotacoes ? `
