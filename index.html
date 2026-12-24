@@ -1,3 +1,642 @@
-const SUPABASE_URL = 'https://tqlaogccasouvniwqiri.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_...'; // cole a chave completa aqui
-fcVd
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agenda — Min. Carlos Eduardo da Silva</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+  <!-- Cabeçalho Fixo com o Símbolo da Igreja Messiânica -->
+  <header class="bg-emerald-800 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <!-- Símbolo em SVG (fundo branco circular para destacar bem no verde) -->
+        <div class="bg-white rounded-full p-1 shadow-sm shrink-0">
+          <svg viewBox="0 0 100 100" class="w-9 h-9" xmlns="http://www.w3.org/2000/svg" aria-label="Símbolo da Igreja Messiânica">
+            <defs>
+              <clipPath id="clipCirculo">
+                <circle cx="50" cy="50" r="46" />
+              </clipPath>
+            </defs>
+            <!-- Fundo branco interno -->
+            <circle cx="50" cy="50" r="46" fill="#FFFFFF" />
+            <!-- Cruz verde -->
+            <g clip-path="url(#clipCirculo)">
+              <rect x="40" y="2" width="20" height="96" fill="#007A3D" />
+              <rect x="2" y="40" width="96" height="20" fill="#007A3D" />
+            </g>
+            <!-- Raios diagonais dourados -->
+            <line x1="17" y1="17" x2="83" y2="83" stroke="#E8AE5A" stroke-width="2.6" />
+            <line x1="83" y1="17" x2="17" y2="83" stroke="#E8AE5A" stroke-width="2.6" />
+            <!-- Contorno externo dourado -->
+            <circle cx="50" cy="50" r="46" fill="none" stroke="#E8AE5A" stroke-width="3.2" />
+            <!-- Círculo central vermelho com borda dourada -->
+            <circle cx="50" cy="50" r="22" fill="#D94A4A" stroke="#E8AE5A" stroke-width="3" />
+            <!-- Miolo dourado -->
+            <circle cx="50" cy="50" r="11" fill="#F0B556" />
+          </svg>
+        </div>
+
+        <div>
+          <h1 class="text-base sm:text-lg font-bold leading-tight">Min. Carlos Eduardo da Silva</h1>
+          <p class="text-xs text-emerald-100">Agenda • Igreja Messiânica</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btnAbrirLogin" onclick="abrirModalLogin()"
+          class="text-xs bg-emerald-700 hover:bg-emerald-600 px-3 py-1.5 rounded-lg font-medium transition">
+          Área do Secretário
+        </button>
+        <button id="btnSair" onclick="fazerLogout()"
+          class="hidden text-xs bg-red-600 hover:bg-red-500 px-3 py-1.5 rounded-lg font-medium transition">
+          Sair
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 py-5 pb-20">
+
+    <!-- Abas de Navegação -->
+    <div class="flex gap-2 mb-5 bg-white p-1 rounded-xl shadow-sm border border-slate-200">
+      <button onclick="mudarAba('hoje')" id="tab-hoje"
+        class="flex-1 py-2 text-sm font-semibold rounded-lg bg-emerald-700 text-white transition">
+        Hoje
+      </button>
+      <button onclick="mudarAba('proximos')" id="tab-proximos"
+        class="flex-1 py-2 text-sm font-semibold rounded-lg text-slate-600 hover:bg-slate-100 transition">
+        Próximos
+      </button>
+      <button onclick="mudarAba('historico')" id="tab-historico"
+        class="flex-1 py-2 text-sm font-semibold rounded-lg text-slate-600 hover:bg-slate-100 transition">
+        Histórico
+      </button>
+    </div>
+
+    <!-- Barra do Secretário (só aparece logado) -->
+    <div id="painelSecretario" class="hidden mb-5 bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p class="text-sm font-bold text-emerald-900">Modo Secretário Ativo</p>
+          <p class="text-xs text-emerald-700">Você pode criar agendamentos, adicionar anotações e enviar o resumo.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="enviarResumoWhatsApp()"
+            class="bg-green-600 hover:bg-green-700 text-white text-sm font-medium px-3 py-2 rounded-lg transition">
+            Copiar p/ WhatsApp (Hoje)
+          </button>
+          <button onclick="abrirModalNovo()"
+            class="bg-emerald-800 hover:bg-emerald-900 text-white text-sm font-medium px-4 py-2 rounded-lg transition">
+            + Novo Atendimento
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Filtro de busca no Histórico -->
+    <div id="barraBusca" class="hidden mb-4">
+      <input type="text" id="inputBusca" oninput="renderizarLista()"
+        placeholder="Buscar por membro, setor, ministro, título ou anotação..."
+        class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+    </div>
+
+    <!-- Lista de Atendimentos -->
+    <div id="listaContainer" class="space-y-3">
+      <div class="text-center py-10 text-slate-400 text-sm">Carregando agenda...</div>
+    </div>
+
+  </main>
+
+  <!-- Modal de Login do Secretário -->
+  <div id="modalLogin" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl">
+      <h2 class="text-lg font-bold text-slate-800 mb-1">Acesso do Secretário</h2>
+      <p class="text-xs text-slate-500 mb-4">Entre com seu e-mail e senha cadastrados no Supabase.</p>
+      <form onsubmit="fazerLogin(event)" class="space-y-3">
+        <input type="email" id="loginEmail" required placeholder="Seu e-mail"
+          class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        <input type="password" id="loginSenha" required placeholder="Sua senha"
+          class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        <p id="loginErro" class="text-xs text-red-600 hidden"></p>
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="fecharModalLogin()" class="flex-1 py-2 text-sm rounded-lg border border-slate-300 text-slate-600">Cancelar</button>
+          <button type="submit" id="btnEntrar" class="flex-1 py-2 text-sm rounded-lg bg-emerald-700 text-white font-semibold">Entrar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal de Novo / Editar Atendimento e Anotações -->
+  <div id="modalAtendimento" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+      <h2 id="modalTitulo" class="text-lg font-bold text-slate-800 mb-4">Novo Atendimento</h2>
+      <form onsubmit="salvarAtendimento(event)" class="space-y-3">
+        <input type="hidden" id="formId">
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs font-medium text-slate-600">Data</label>
+            <input type="date" id="formData" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          </div>
+          <div>
+            <label class="text-xs font-medium text-slate-600">Horário</label>
+            <input type="text" id="formHorario" placeholder="Ex: 09:00 ou 13:00 às 17:00" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs font-medium text-slate-600">Tipo</label>
+            <select id="formTipo" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+              <option value="Atendimento">Atendimento</option>
+              <option value="Visita">Visita</option>
+              <option value="Reunião">Reunião</option>
+              <option value="Culto">Culto</option>
+              <option value="Igreja">Está na Igreja</option>
+              <option value="Livre">Livre</option>
+              <option value="Confirmar">Confirmar</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-xs font-medium text-slate-600">Status</label>
+            <select id="formStatus" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+              <option value="Agendado">Agendado</option>
+              <option value="Concluído">Concluído</option>
+              <option value="Confirmar">Confirmar</option>
+              <option value="Cancelado">Cancelado</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Campos de membro e responsável -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs font-medium text-slate-600">Nome do membro</label>
+            <input type="text" id="formPessoa" placeholder="Ex: João Silva" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          </div>
+          <div>
+            <label class="text-xs font-medium text-slate-600">Telefone WhatsApp</label>
+            <input type="tel" id="formWhatsapp" placeholder="Ex: (18) 99999-9999" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs font-medium text-slate-600">Setor</label>
+            <input type="text" id="formSetor" placeholder="Ex: Cohab / Martinópolis / Centro" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          </div>
+          <div>
+            <label class="text-xs font-medium text-slate-600">Ministro responsável</label>
+            <input type="text" id="formMinistro" value="Min. Carlos Eduardo da Silva" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          </div>
+        </div>
+
+        <div>
+          <label class="text-xs font-medium text-slate-600">Título / Descrição</label>
+          <input type="text" id="formTitulo" required placeholder="Ex: Atendimento espiritual / Orientação" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+
+        <div>
+          <label class="text-xs font-medium text-slate-600">Local</label>
+          <input type="text" id="formLocal" value="P. Prudente" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+
+        <div>
+          <label class="text-xs font-medium text-slate-600">Anotações do Atendimento</label>
+          <textarea id="formAnotacoes" rows="4" placeholder="Escreva observações, pedidos, encaminhamentos ou detalhes deste atendimento..."
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></textarea>
+        </div>
+
+        <p id="formErro" class="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg p-2.5 hidden"></p>
+
+        <div class="flex gap-2 pt-3">
+          <button type="button" id="btnExcluir" onclick="excluirAtendimento()" class="hidden px-3 py-2 text-sm rounded-lg bg-red-50 text-red-600 border border-red-200 hover:bg-red-100">Excluir</button>
+          <button type="button" onclick="fecharModalAtendimento()" class="flex-1 py-2 text-sm rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50">Cancelar</button>
+          <button type="submit" id="btnSalvar" class="flex-1 py-2 text-sm rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold disabled:opacity-60">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // =====================================================
+    // CONFIGURAÇÃO DO SUPABASE
+    // =====================================================
+    const SUPABASE_URL = 'https://tqlaogccasouvniwqiri.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_PluKoOmiY_BnOGGyPWyJYw_oZbtfcVd';
+    const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let todosAtendimentos = [];
+    let abaAtual = 'hoje';
+    let usuarioLogado = null;
+
+    function escapeHTML(valor) {
+      if (valor === null || valor === undefined) return '';
+      return String(valor)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getHojeISO() {
+      const agora = new Date();
+      const ano = agora.getFullYear();
+      const mes = String(agora.getMonth() + 1).padStart(2, '0');
+      const dia = String(agora.getDate()).padStart(2, '0');
+      return `${ano}-${mes}-${dia}`;
+    }
+
+    function formatarDataBR(iso) {
+      if (!iso || typeof iso !== 'string' || !iso.includes('-')) return iso || '';
+      const partes = iso.split('-');
+      if (partes.length !== 3) return iso;
+      const [ano, mes, dia] = partes;
+      return `${dia}/${mes}/${ano}`;
+    }
+
+    // Limpa o telefone e monta o link oficial do WhatsApp (com DDI 55 se faltar)
+    function gerarLinkWhatsApp(telefone, nomeMembro, dataISO, horario) {
+      if (!telefone) return null;
+      let numeros = String(telefone).replace(/\D/g, '');
+      if (numeros.length === 0) return null;
+      if (!numeros.startsWith('55') && (numeros.length === 10 || numeros.length === 11)) {
+        numeros = '55' + numeros;
+      }
+      const saudacao = `Olá${nomeMembro ? ` ${nomeMembro}` : ''}, tudo bem? Aqui é o Min. Carlos Eduardo sobre o seu atendimento no dia ${formatarDataBR(dataISO)} às ${horario || ''}.`;
+      return `https://wa.me/${numeros}?text=${encodeURIComponent(saudacao)}`;
+    }
+
+    async function verificarSessao() {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      usuarioLogado = session ? session.user : null;
+      atualizarUIAuth();
+
+      supabaseClient.auth.onAuthStateChange((_event, sessionAtual) => {
+        usuarioLogado = sessionAtual ? sessionAtual.user : null;
+        atualizarUIAuth();
+      });
+    }
+
+    function atualizarUIAuth() {
+      document.getElementById('painelSecretario').classList.toggle('hidden', !usuarioLogado);
+      document.getElementById('btnSair').classList.toggle('hidden', !usuarioLogado);
+      document.getElementById('btnAbrirLogin').classList.toggle('hidden', !!usuarioLogado);
+      renderizarLista();
+    }
+
+    async function carregarAgenda() {
+      const { data, error } = await supabaseClient
+        .from('atendimentos')
+        .select('*')
+        .order('data', { ascending: true })
+        .order('horario', { ascending: true });
+
+      if (error) {
+        document.getElementById('listaContainer').innerHTML =
+          `<div class="bg-red-50 text-red-700 p-4 rounded-xl text-sm">Erro ao carregar agenda: ${escapeHTML(error.message)}</div>`;
+        return;
+      }
+      todosAtendimentos = data || [];
+      renderizarLista();
+    }
+
+    function mudarAba(aba) {
+      abaAtual = aba;
+      ['hoje', 'proximos', 'historico'].forEach(t => {
+        const el = document.getElementById(`tab-${t}`);
+        if (t === aba) {
+          el.className = 'flex-1 py-2 text-sm font-semibold rounded-lg bg-emerald-700 text-white transition';
+        } else {
+          el.className = 'flex-1 py-2 text-sm font-semibold rounded-lg text-slate-600 hover:bg-slate-100 transition';
+        }
+      });
+      document.getElementById('barraBusca').classList.toggle('hidden', aba !== 'historico');
+      renderizarLista();
+    }
+
+    function renderizarLista() {
+      const hoje = getHojeISO();
+      const container = document.getElementById('listaContainer');
+      const busca = (document.getElementById('inputBusca').value || '').toLowerCase();
+
+      let filtrados = [];
+      if (abaAtual === 'hoje') {
+        filtrados = todosAtendimentos.filter(a => a.data === hoje);
+      } else if (abaAtual === 'proximos') {
+        filtrados = todosAtendimentos.filter(a => a.data > hoje);
+      } else {
+        filtrados = [...todosAtendimentos].reverse();
+        if (busca) {
+          filtrados = filtrados.filter(a =>
+            (a.titulo || '').toLowerCase().includes(busca) ||
+            (a.nome_pessoa || '').toLowerCase().includes(busca) ||
+            (a.setor || '').toLowerCase().includes(busca) ||
+            (a.ministro_responsavel || '').toLowerCase().includes(busca) ||
+            (a.anotacoes || '').toLowerCase().includes(busca) ||
+            (a.local || '').toLowerCase().includes(busca)
+          );
+        }
+      }
+
+      if (filtrados.length === 0) {
+        container.innerHTML = `<div class="bg-white border border-slate-200 rounded-xl p-8 text-center text-slate-500 text-sm">
+          Nenhum compromisso encontrado para esta visualização.
+        </div>`;
+        return;
+      }
+
+      container.innerHTML = filtrados.map(item => {
+        const linkWhats = gerarLinkWhatsApp(item.whatsapp, item.nome_pessoa, item.data, item.horario);
+        const dataFormatada = escapeHTML(formatarDataBR(item.data));
+        const horario = escapeHTML(item.horario);
+        const tipo = escapeHTML(item.tipo);
+        const status = escapeHTML(item.status);
+        const titulo = escapeHTML(item.titulo);
+        const nomePessoa = escapeHTML(item.nome_pessoa);
+        const setor = escapeHTML(item.setor);
+        const ministro = escapeHTML(item.ministro_responsavel);
+        const local = escapeHTML(item.local || 'P. Prudente');
+        const anotacoes = escapeHTML(item.anotacoes);
+        const idSeguro = escapeHTML(item.id);
+
+        return `
+          <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+              <div>
+                <div class="flex flex-wrap items-center gap-2 mb-1">
+                  <span class="text-xs font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-md">${dataFormatada} • ${horario}</span>
+                  <span class="text-xs font-medium bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">${tipo}</span>
+                  <span class="text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-md">${status}</span>
+                </div>
+                <h3 class="text-base font-bold text-slate-800">${titulo}</h3>
+                ${nomePessoa ? `<p class="text-sm text-slate-700 font-semibold mt-0.5">Membro: ${nomePessoa}</p>` : ''}
+                <div class="flex flex-wrap gap-x-4 gap-y-0.5 mt-1 text-xs text-slate-500">
+                  ${setor ? `<span><strong>Setor:</strong> ${setor}</span>` : ''}
+                  ${ministro ? `<span><strong>Ministro:</strong> ${ministro}</span>` : ''}
+                  <span><strong>Local:</strong> ${local}</span>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                ${linkWhats ? `
+                  <a href="${escapeHTML(linkWhats)}" target="_blank" rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1.5 text-xs bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg font-semibold transition">
+                    WhatsApp
+                  </a>
+                ` : ''}
+                ${usuarioLogado ? `
+                  <button type="button" data-id="${idSeguro}" onclick="abrirModalEditar(this.dataset.id)"
+                    class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-medium">
+                    Editar / Anotar
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+            ${anotacoes ? `
+              <div class="mt-3 pt-3 border-t border-slate-100">
+                <p class="text-xs font-semibold text-slate-500 mb-1">Anotações:</p>
+                <p class="text-sm text-slate-700 whitespace-pre-line">${anotacoes}</p>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Login / Logout
+    function abrirModalLogin() {
+      document.getElementById('loginErro').classList.add('hidden');
+      document.getElementById('modalLogin').classList.remove('hidden');
+    }
+
+    function fecharModalLogin() {
+      document.getElementById('modalLogin').classList.add('hidden');
+    }
+
+    async function fazerLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginSenha').value;
+      const erroEl = document.getElementById('loginErro');
+      const btnEntrar = document.getElementById('btnEntrar');
+
+      erroEl.classList.add('hidden');
+      btnEntrar.disabled = true;
+      btnEntrar.textContent = 'Entrando...';
+
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+
+      btnEntrar.disabled = false;
+      btnEntrar.textContent = 'Entrar';
+
+      if (error) {
+        erroEl.textContent = 'E-mail ou senha inválidos.';
+        erroEl.classList.remove('hidden');
+        return;
+      }
+      usuarioLogado = data.user;
+      fecharModalLogin();
+      atualizarUIAuth();
+    }
+
+    async function fazerLogout() {
+      await supabaseClient.auth.signOut();
+      usuarioLogado = null;
+      atualizarUIAuth();
+    }
+
+    // Helpers do Modal de Atendimento
+    function mostrarErroForm(msg) {
+      const erroEl = document.getElementById('formErro');
+      erroEl.textContent = msg;
+      erroEl.classList.remove('hidden');
+    }
+
+    function limparErroForm() {
+      const erroEl = document.getElementById('formErro');
+      erroEl.textContent = '';
+      erroEl.classList.add('hidden');
+    }
+
+    // CRUD
+    function abrirModalNovo() {
+      limparErroForm();
+      document.getElementById('modalTitulo').textContent = 'Novo Atendimento';
+      document.getElementById('formId').value = '';
+      document.getElementById('formData').value = getHojeISO();
+      document.getElementById('formHorario').value = '';
+      document.getElementById('formTipo').value = 'Atendimento';
+      document.getElementById('formStatus').value = 'Agendado';
+      document.getElementById('formPessoa').value = '';
+      document.getElementById('formWhatsapp').value = '';
+      document.getElementById('formSetor').value = '';
+      document.getElementById('formMinistro').value = 'Min. Carlos Eduardo da Silva';
+      document.getElementById('formTitulo').value = '';
+      document.getElementById('formLocal').value = 'P. Prudente';
+      document.getElementById('formAnotacoes').value = '';
+      document.getElementById('btnExcluir').classList.add('hidden');
+      document.getElementById('modalAtendimento').classList.remove('hidden');
+    }
+
+    function abrirModalEditar(id) {
+      const item = todosAtendimentos.find(a => String(a.id) === String(id));
+      if (!item) return;
+
+      limparErroForm();
+      document.getElementById('modalTitulo').textContent = 'Editar / Anotações';
+      document.getElementById('formId').value = item.id;
+      document.getElementById('formData').value = item.data || '';
+      document.getElementById('formHorario').value = item.horario || '';
+      document.getElementById('formTipo').value = item.tipo || 'Atendimento';
+      document.getElementById('formStatus').value = item.status || 'Agendado';
+      document.getElementById('formPessoa').value = item.nome_pessoa || '';
+      document.getElementById('formWhatsapp').value = item.whatsapp || '';
+      document.getElementById('formSetor').value = item.setor || '';
+      document.getElementById('formMinistro').value = item.ministro_responsavel || 'Min. Carlos Eduardo da Silva';
+      document.getElementById('formTitulo').value = item.titulo || '';
+      document.getElementById('formLocal').value = item.local || 'P. Prudente';
+      document.getElementById('formAnotacoes').value = item.anotacoes || '';
+      document.getElementById('btnExcluir').classList.remove('hidden');
+      document.getElementById('modalAtendimento').classList.remove('hidden');
+    }
+
+    function fecharModalAtendimento() {
+      document.getElementById('modalAtendimento').classList.add('hidden');
+    }
+
+    async function salvarAtendimento(e) {
+      e.preventDefault();
+      limparErroForm();
+
+      const btnSalvar = document.getElementById('btnSalvar');
+      btnSalvar.disabled = true;
+      btnSalvar.textContent = 'Salvando...';
+
+      const id = document.getElementById('formId').value;
+      const payload = {
+        data: document.getElementById('formData').value,
+        horario: document.getElementById('formHorario').value.trim(),
+        tipo: document.getElementById('formTipo').value,
+        status: document.getElementById('formStatus').value,
+        nome_pessoa: document.getElementById('formPessoa').value.trim(),
+        whatsapp: document.getElementById('formWhatsapp').value.trim(),
+        setor: document.getElementById('formSetor').value.trim(),
+        ministro_responsavel: document.getElementById('formMinistro').value.trim(),
+        titulo: document.getElementById('formTitulo').value.trim(),
+        local: document.getElementById('formLocal').value.trim(),
+        anotacoes: document.getElementById('formAnotacoes').value.trim(),
+        updated_at: new Date().toISOString()
+      };
+
+      try {
+        let resposta;
+        if (id) {
+          resposta = await supabaseClient.from('atendimentos').update(payload).eq('id', id);
+        } else {
+          resposta = await supabaseClient.from('atendimentos').insert([payload]);
+        }
+
+        if (resposta.error) {
+          mostrarErroForm(`Erro ao salvar: ${resposta.error.message}`);
+          return;
+        }
+
+        fecharModalAtendimento();
+        await carregarAgenda();
+      } catch (err) {
+        mostrarErroForm(`Falha de conexão: ${err.message}`);
+      } finally {
+        btnSalvar.disabled = false;
+        btnSalvar.textContent = 'Salvar';
+      }
+    }
+
+    async function excluirAtendimento() {
+      const id = document.getElementById('formId').value;
+      if (!id || !confirm('Tem certeza que deseja excluir este atendimento?')) return;
+
+      limparErroForm();
+      const btnExcluir = document.getElementById('btnExcluir');
+      btnExcluir.disabled = true;
+      btnExcluir.textContent = 'Excluindo...';
+
+      try {
+        const { error } = await supabaseClient.from('atendimentos').delete().eq('id', id);
+        if (error) {
+          mostrarErroForm(`Erro ao excluir: ${error.message}`);
+          return;
+        }
+        fecharModalAtendimento();
+        await carregarAgenda();
+      } catch (err) {
+        mostrarErroForm(`Falha de conexão: ${err.message}`);
+      } finally {
+        btnExcluir.disabled = false;
+        btnExcluir.textContent = 'Excluir';
+      }
+    }
+
+    function copiarTextoFallback(texto) {
+      const textarea = document.createElement('textarea');
+      textarea.value = texto;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        alert('Resumo de hoje copiado! É só colar no WhatsApp do Ministro.');
+      } catch {
+        prompt('Não foi possível copiar automaticamente. Copie o resumo abaixo:', texto);
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function enviarResumoWhatsApp() {
+      const hoje = getHojeISO();
+      const listaHoje = todosAtendimentos.filter(a => a.data === hoje);
+      let texto = `*Agenda de Hoje — ${formatarDataBR(hoje)}*\nMin. Carlos Eduardo da Silva\n\n`;
+      if (listaHoje.length === 0) {
+        texto += `Nenhum atendimento agendado para hoje.`;
+      } else {
+        listaHoje.forEach(a => {
+          texto += `• *${a.horario}* — ${a.titulo}${a.nome_pessoa ? ` (${a.nome_pessoa})` : ''}\n`;
+          if (a.setor) texto += `   Setor: ${a.setor}\n`;
+          if (a.anotacoes) texto += `   _Obs: ${a.anotacoes}_\n`;
+        });
+      }
+      texto += `\nAcesse a agenda completa no link salvo na sua tela inicial.`;
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(texto)
+          .then(() => alert('Resumo de hoje copiado! É só colar no WhatsApp do Ministro.'))
+          .catch(() => copiarTextoFallback(texto));
+      } else {
+        copiarTextoFallback(texto);
+      }
+    }
+
+    // Fechar modais com ESC
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        fecharModalLogin();
+        fecharModalAtendimento();
+      }
+    });
+
+    verificarSessao();
+    carregarAgenda();
+  </script>
+</body>
+</html>
