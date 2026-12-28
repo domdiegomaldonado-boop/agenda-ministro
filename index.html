@@ -216,13 +216,18 @@
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="text-xs font-medium text-slate-600">Data</label>
-            <input type="date" id="formData" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+            <input type="date" id="formData" required oninput="verificarConflitoEmTempoReal()"
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
           </div>
           <div>
             <label class="text-xs font-medium text-slate-600">Horário</label>
-            <input type="text" id="formHorario" placeholder="Ex: 09:00 ou 13:00 às 17:00" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+            <input type="text" id="formHorario" placeholder="Ex: 09:00 ou 13:00 às 17:00" required oninput="verificarConflitoEmTempoReal()"
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
           </div>
         </div>
+
+        <!-- Aviso de conflito de data e horário -->
+        <div id="avisoConflito" class="hidden bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 text-xs leading-relaxed"></div>
 
         <div class="grid grid-cols-2 gap-3">
           <div>
@@ -240,7 +245,7 @@
           </div>
           <div>
             <label class="text-xs font-medium text-slate-600">Status</label>
-            <select id="formStatus" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+            <select id="formStatus" onchange="verificarConflitoEmTempoReal()" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
               <option value="Agendado">Agendado</option>
               <option value="Concluído">Concluído</option>
               <option value="Confirmar">Confirmar</option>
@@ -291,7 +296,7 @@
         <div class="flex gap-2 pt-3">
           <button type="button" id="btnExcluir" onclick="excluirAtendimento()" class="hidden px-3 py-2 text-sm rounded-lg bg-red-50 text-red-600 border border-red-200">Excluir</button>
           <button type="button" onclick="fecharModalAtendimento()" class="flex-1 py-2 text-sm rounded-lg border border-slate-300 text-slate-600">Cancelar</button>
-          <button type="submit" class="flex-1 py-2 text-sm rounded-lg bg-emerald-700 text-white font-semibold">Salvar</button>
+          <button type="submit" id="btnSalvar" class="flex-1 py-2 text-sm rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold transition">Salvar</button>
         </div>
       </form>
     </div>
@@ -320,6 +325,11 @@
       'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
     ];
 
+    const DIAS_SEMANA = [
+      'Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira',
+      'Quinta-feira', 'Sexta-feira', 'Sábado'
+    ];
+
     function getHojeISO() {
       const agora = new Date();
       const ano = agora.getFullYear();
@@ -328,9 +338,83 @@
       return `${ano}-${mes}-${dia}`;
     }
 
-    function formatarDataBR(iso) {
-      const [ano, mes, dia] = iso.split('-');
-      return `${dia}/${mes}/${ano}`;
+    // Formata "YYYY-MM-DD" para "01/01/2027 (Sexta-feira)"
+    function formatarDataBR(iso, comDiaSemana = false) {
+      if (!iso) return '';
+      const [ano, mes, dia] = iso.split('-').map(Number);
+      const dataFormatada = `${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}/${ano}`;
+      if (!comDiaSemana) return dataFormatada;
+      const dt = new Date(ano, mes - 1, dia);
+      return `${dataFormatada} (${DIAS_SEMANA[dt.getDay()]})`;
+    }
+
+    // Normaliza o texto do horário para comparar (ex: "16h" e "16:00" e " 16:00 " viram "16:00")
+    function normalizarHorario(horario) {
+      let h = (horario || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      // Se for formato simples tipo "16h" ou "9h", converte para "16:00" / "09:00"
+      const matchHora = h.match(/^(\d{1,2})h(?:(\d{2}))?$/);
+      if (matchHora) {
+        const hh = matchHora[1].padStart(2, '0');
+        const mm = matchHora[2] || '00';
+        return `${hh}:${mm}`;
+      }
+      // Se for "9:00", padroniza para "09:00"
+      const matchDoisPontos = h.match(/^(\d{1,2}):(\d{2})$/);
+      if (matchDoisPontos) {
+        return `${matchDoisPontos[1].padStart(2, '0')}:${matchDoisPontos[2]}`;
+      }
+      return h;
+    }
+
+    // Busca se já existe outro atendimento na mesma data e horário (ignora cancelados e o próprio registro editado)
+    function buscarConflitoHorario(dataISO, horario, idIgnorar = '') {
+      if (!dataISO || !horario) return null;
+      const hNorm = normalizarHorario(horario);
+      if (!hNorm) return null;
+
+      return todosAtendimentos.find(a => {
+        if (idIgnorar && String(a.id) === String(idIgnorar)) return false;
+        if (a.status === 'Cancelado') return false;
+        if (a.data !== dataISO) return false;
+        return normalizarHorario(a.horario) === hNorm;
+      }) || null;
+    }
+
+    // Atualiza o aviso visual em tempo real dentro do modal
+    function verificarConflitoEmTempoReal() {
+      const id = document.getElementById('formId').value;
+      const dataISO = document.getElementById('formData').value;
+      const horario = document.getElementById('formHorario').value;
+      const status = document.getElementById('formStatus').value;
+      const avisoEl = document.getElementById('avisoConflito');
+      const btnSalvar = document.getElementById('btnSalvar');
+
+      // Se o usuário estiver marcando como Cancelado, não bloqueia
+      if (status === 'Cancelado') {
+        avisoEl.classList.add('hidden');
+        avisoEl.innerHTML = '';
+        btnSalvar.disabled = false;
+        btnSalvar.classList.remove('opacity-50', 'cursor-not-allowed');
+        return false;
+      }
+
+      const conflito = buscarConflitoHorario(dataISO, horario, id);
+      if (conflito) {
+        const detalhe = conflito.nome_pessoa ? `${conflito.titulo} (${conflito.nome_pessoa})` : conflito.titulo;
+        avisoEl.innerHTML = `<strong>Atenção — Horário já ocupado!</strong><br>
+          Já existe um agendamento em <strong>${formatarDataBR(dataISO, true)}</strong> às <strong>${conflito.horario}</strong>:<br>
+          <em>"${detalhe}"</em>. Escolha outra data ou horário para salvar.`;
+        avisoEl.classList.remove('hidden');
+        btnSalvar.disabled = true;
+        btnSalvar.classList.add('opacity-50', 'cursor-not-allowed');
+        return true;
+      } else {
+        avisoEl.classList.add('hidden');
+        avisoEl.innerHTML = '';
+        btnSalvar.disabled = false;
+        btnSalvar.classList.remove('opacity-50', 'cursor-not-allowed');
+        return false;
+      }
     }
 
     // Atualiza a mensagem de boas-vindas com base no horário do dia e na aba ativa
@@ -345,14 +429,14 @@
       const dataEl = document.getElementById('dataHojeLabel');
 
       tituloEl.textContent = `${cumprimento}, Min. Carlos Eduardo!`;
-      dataEl.textContent = formatarDataBR(getHojeISO());
+      dataEl.textContent = formatarDataBR(getHojeISO(), true);
 
       if (abaAtual === 'hoje') {
         subtituloEl.textContent = 'Estes são os seus agendamentos de hoje.';
       } else if (abaAtual === 'proximos') {
         subtituloEl.textContent = 'Estes são os seus próximos compromissos agendados.';
       } else if (abaAtual === 'calendario') {
-        subtituloEl.textContent = `Visualizando o dia ${formatarDataBR(dataSelecionadaISO)} no calendário.`;
+        subtituloEl.textContent = `Visualizando ${formatarDataBR(dataSelecionadaISO, true)} no calendário.`;
       } else {
         subtituloEl.textContent = 'Aqui está o histórico completo dos seus agendamentos.';
       }
@@ -366,7 +450,7 @@
       if (!numeros.startsWith('55') && (numeros.length === 10 || numeros.length === 11)) {
         numeros = '55' + numeros;
       }
-      const saudacao = `Olá${nomeMembro ? ` ${nomeMembro}` : ''}, tudo bem? Aqui é o Min. Carlos Eduardo sobre o seu atendimento no dia ${formatarDataBR(dataISO)} às ${horario}.`;
+      const saudacao = `Olá${nomeMembro ? ` ${nomeMembro}` : ''}, tudo bem? Aqui é o Min. Carlos Eduardo sobre o seu atendimento no dia ${formatarDataBR(dataISO, true)} às ${horario}.`;
       return `https://wa.me/${numeros}?text=${encodeURIComponent(saudacao)}`;
     }
 
@@ -417,7 +501,7 @@
       const labelSel = document.getElementById('calendarioDiaSelecionadoLabel');
 
       mesAnoEl.textContent = `${NOMES_MESES[calMes]} ${calAno}`;
-      labelSel.textContent = `Dia selecionado: ${formatarDataBR(dataSelecionadaISO)}`;
+      labelSel.textContent = `Dia selecionado: ${formatarDataBR(dataSelecionadaISO, true)}`;
 
       // Mapeia contagem de atendimentos por data
       const contagemPorData = {};
@@ -555,7 +639,7 @@
 
       if (filtrados.length === 0) {
         const msgVazio = abaAtual === 'calendario'
-          ? `Nenhum compromisso encontrado para o dia ${formatarDataBR(dataSelecionadaISO)}.`
+          ? `Nenhum compromisso encontrado para o dia ${formatarDataBR(dataSelecionadaISO, true)}.`
           : `Nenhum compromisso encontrado para esta visualização.`;
         container.innerHTML = `<div class="bg-white border border-slate-200 rounded-xl p-8 text-center text-slate-500 text-sm">
           ${msgVazio}
@@ -571,7 +655,7 @@
             <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div>
                 <div class="flex flex-wrap items-center gap-2 mb-1">
-                  <span class="text-xs font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-md">${formatarDataBR(item.data)} • ${item.horario}</span>
+                  <span class="text-xs font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-md">${formatarDataBR(item.data, true)} • ${item.horario}</span>
                   <span class="text-xs font-semibold bg-red-100 text-red-700 border border-red-200 px-2 py-0.5 rounded-md">${item.tipo}</span>
                   <span class="text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-md">${item.status}</span>
                 </div>
@@ -661,6 +745,7 @@
       document.getElementById('formLocal').value = 'P. Prudente';
       document.getElementById('formAnotacoes').value = '';
       document.getElementById('btnExcluir').classList.add('hidden');
+      verificarConflitoEmTempoReal();
       document.getElementById('modalAtendimento').classList.remove('hidden');
     }
 
@@ -681,6 +766,7 @@
       document.getElementById('formLocal').value = item.local || 'P. Prudente';
       document.getElementById('formAnotacoes').value = item.anotacoes || '';
       document.getElementById('btnExcluir').classList.remove('hidden');
+      verificarConflitoEmTempoReal();
       document.getElementById('modalAtendimento').classList.remove('hidden');
     }
 
@@ -691,11 +777,22 @@
     async function salvarAtendimento(e) {
       e.preventDefault();
       const id = document.getElementById('formId').value;
+      const data = document.getElementById('formData').value;
+      const horario = document.getElementById('formHorario').value;
+      const status = document.getElementById('formStatus').value;
+
+      // Bloqueia salvamento caso exista conflito de data e horário
+      if (status !== 'Cancelado' && verificarConflitoEmTempoReal()) {
+        const conflito = buscarConflitoHorario(data, horario, id);
+        alert(`Já existe um agendamento nesta mesma data (${formatarDataBR(data, true)}) e horário (${conflito ? conflito.horario : horario}). Escolha outro horário para salvar.`);
+        return;
+      }
+
       const payload = {
-        data: document.getElementById('formData').value,
-        horario: document.getElementById('formHorario').value,
+        data,
+        horario,
         tipo: document.getElementById('formTipo').value,
-        status: document.getElementById('formStatus').value,
+        status,
         nome_pessoa: document.getElementById('formPessoa').value,
         whatsapp: document.getElementById('formWhatsapp').value,
         setor: document.getElementById('formSetor').value,
@@ -737,7 +834,7 @@
     function enviarResumoWhatsApp() {
       const hoje = getHojeISO();
       const listaHoje = todosAtendimentos.filter(a => a.data === hoje);
-      let texto = `*Agenda de Hoje — ${formatarDataBR(hoje)}*\nMin. Carlos Eduardo da Silva\n\n`;
+      let texto = `*Agenda de Hoje — ${formatarDataBR(hoje, true)}*\nMin. Carlos Eduardo da Silva\n\n`;
       if (listaHoje.length === 0) {
         texto += `Nenhum atendimento agendado para hoje.`;
       } else {
